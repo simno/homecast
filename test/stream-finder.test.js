@@ -324,6 +324,21 @@ test('a browser result that is simply gone is still no video found', async () =>
     assert.match(err.message, /No video found/);
 });
 
+test('a page that refuses to run in the browser says so, not that it has no video', async () => {
+    const browser = async (url, { onBlocked }) => {
+        onBlocked('its player says "SANDBOX DETECTED"');
+        return null;
+    };
+    const err = await expectFinderError(findStreams(`${base}/pages/nothing.html`, { browser }), 502);
+    assert.match(err.message, /blocks automated browsers \(its player says "SANDBOX DETECTED"\)/);
+});
+
+test('a server label from the browser reaches the video', async () => {
+    const browser = async () => [{ url: `${base}/master.m3u8?token=x`, label: 'Direct 2' }];
+    const { videos } = await findStreams(`${base}/pages/nothing.html`, { browser });
+    assert.strictEqual(videos[0].label, 'Direct 2');
+});
+
 test('the browser is not started when the static pass found a stream', async () => {
     const browser = async () => assert.fail('browser should not run');
     await findStreams(`${base}/pages/json.html`, { browser });

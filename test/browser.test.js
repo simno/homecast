@@ -78,6 +78,15 @@ const site = http.createServer((req, res) => {
                 '<a href="/elsewhere">Link 4</a></div>' +
                 '<script>const urls = [, "/server/1.m3u8", "/server/2.m3u8", "/server/3.m3u8"];' +
                 'function play(n) { fetch(urls[n]); } setTimeout(() => play(1), 200)</script>');
+        // The player refuses to run under automation, and says so.
+        case '/sandboxed':
+            return html('<div style="color:red">SANDBOX DETECTED</div>');
+        // A chat message rendered as a button that merely contains "watch".
+        case '/chat-watch':
+            return html('<button onclick="fetch(\'/chat-clicked.m3u8\')">I was watching the game</button>' +
+                '<button onclick="fetch(\'/clicked.m3u8\')">Watch</button>');
+        case '/chat-clicked.m3u8':
+            return playlist();
         case '/nothing':
             return html('<p>No video here.</p>');
         default:
@@ -160,9 +169,27 @@ test('each of the page\'s servers is clicked, and its stream named after its but
     assert.ok(!requests.includes('/elsewhere'), 'a link to another page is not a server');
 });
 
-test('a page with no stream gives null', async (t) => {
+test('a player that refuses to run here is reported through onBlocked', async (t) => {
     if (needBrowser(t)) return;
-    assert.strictEqual(await extractWithBrowser(`${base}/nothing`), null);
+    let reason = null;
+    const found = await extractWithBrowser(`${base}/sandboxed`, { onBlocked: (r) => { reason = r; } });
+    assert.strictEqual(found, null);
+    assert.match(reason, /SANDBOX DETECTED/);
+});
+
+test('a "Watch" button is clicked, but not a chat message that mentions watching', async (t) => {
+    if (needBrowser(t)) return;
+    requests.length = 0;
+    await extractWithBrowser(`${base}/chat-watch`);
+    assert.ok(requests.includes('/clicked.m3u8'), 'the Watch button is clicked');
+    assert.ok(!requests.includes('/chat-clicked.m3u8'), 'the chat message is not');
+});
+
+test('a page with no stream gives null, and blames nothing', async (t) => {
+    if (needBrowser(t)) return;
+    let reason = null;
+    assert.strictEqual(await extractWithBrowser(`${base}/nothing`, { onBlocked: (r) => { reason = r; } }), null);
+    assert.strictEqual(reason, null);
 });
 
 test('a cancelled search stops at once', async (t) => {
