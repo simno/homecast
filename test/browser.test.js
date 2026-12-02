@@ -55,6 +55,29 @@ const site = http.createServer((req, res) => {
         case '/poster.jpg':
             res.writeHead(200, { 'Content-Type': 'image/jpeg' });
             return res.end(Buffer.alloc(10));
+        // Decoys for scrapers beside the real player: invisible <video>s
+        // pointing at demo streams.
+        case '/decoys':
+            return html('<video src="/decoy/a.m3u8" preload="none" style="position:absolute;width:1px;height:1px;opacity:0"></video>' +
+                '<video src="/decoy/b.m3u8" preload="none" style="width:320px;height:180px;opacity:0"></video>' +
+                '<video src="/real.m3u8" style="width:320px;height:180px"></video>');
+        case '/decoy/a.m3u8':
+        case '/decoy/b.m3u8':
+        case '/real.m3u8':
+        case '/server/1.m3u8':
+        case '/server/2.m3u8':
+        case '/server/3.m3u8':
+            return playlist();
+        // Three servers; only the picked one loads its stream. A link to
+        // another page that looks like a server is never clicked.
+        case '/servers':
+            return html('<div id="row">' +
+                '<button title="Direct 1" aria-pressed="true" onclick="play(1)">Direct 1</button>' +
+                '<button title="Direct 2" aria-pressed="false" onclick="play(2)">Direct 2</button>' +
+                '<button title="Direct 3" aria-pressed="false" onclick="play(3)">Direct 3</button>' +
+                '<a href="/elsewhere">Link 4</a></div>' +
+                '<script>const urls = [, "/server/1.m3u8", "/server/2.m3u8", "/server/3.m3u8"];' +
+                'function play(n) { fetch(urls[n]); } setTimeout(() => play(1), 200)</script>');
         case '/nothing':
             return html('<p>No video here.</p>');
         default:
@@ -115,6 +138,26 @@ test('a player in an iframe is caught with the iframe as its referer, and images
     const found = await extractWithBrowser(`${base}/embed-page`);
     assert.deepStrictEqual(found.map(f => [f.url, f.referer]), [[`${base}/live/master.m3u8`, `${base}/js-player`]]);
     assert.ok(!requests.includes('/poster.jpg'), 'images are skipped');
+});
+
+test('invisible decoy <video>s are neither reported nor played', async (t) => {
+    if (needBrowser(t)) return;
+    requests.length = 0;
+    const found = await extractWithBrowser(`${base}/decoys`);
+    assert.deepStrictEqual(found.map(f => f.url), [`${base}/real.m3u8`]);
+    assert.ok(!requests.some(r => r.startsWith('/decoy/')), 'decoys are never fetched');
+});
+
+test('each of the page\'s servers is clicked, and its stream named after its button', async (t) => {
+    if (needBrowser(t)) return;
+    requests.length = 0;
+    const found = await extractWithBrowser(`${base}/servers`);
+    assert.deepStrictEqual(found.map(f => [f.url, f.label]), [
+        [`${base}/server/1.m3u8`, 'Direct 1'],
+        [`${base}/server/2.m3u8`, 'Direct 2'],
+        [`${base}/server/3.m3u8`, 'Direct 3']
+    ]);
+    assert.ok(!requests.includes('/elsewhere'), 'a link to another page is not a server');
 });
 
 test('a page with no stream gives null', async (t) => {

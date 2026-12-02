@@ -306,6 +306,7 @@ function displayStreamOptions(videos) {
 
         const badges = document.createElement('div');
         badges.className = 'stream-option-badges';
+        if (video.label) badges.appendChild(badge('server', video.label));
         badges.appendChild(badge(video.type, video.type.toUpperCase() + (video.unsupported ? ' (UNSUPPORTED)' : '')));
         if (video.resolution) badges.appendChild(badge('resolution', video.resolution));
         if (video.live) badges.appendChild(badge('live', 'LIVE'));
