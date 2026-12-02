@@ -67,9 +67,25 @@ const upstream = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Set-Cookie': 'cdn_session=secret' });
         return res.end(SEGMENT);
     }
+    if (path === '/busy/master.m3u8') {
+        // Sheds load the way sportsbite.org's playlists do: one brief 503.
+        busyHits++;
+        if (busyHits === 1) {
+            res.writeHead(503, { 'Retry-After': '0' });
+            return res.end('{}');
+        }
+        res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+        return res.end(MASTER);
+    }
+    if (path === '/down/master.m3u8') {
+        res.writeHead(503, { 'Retry-After': '0' });
+        return res.end('{}');
+    }
     res.writeHead(404);
     res.end();
 });
+
+let busyHits = 0;
 
 before(async () => {
     await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
@@ -100,6 +116,23 @@ test('a master playlist is capped to the highest variant and rewritten through t
     assert.strictEqual(rewritten.host, new URL(base).host, 'variant should point back at HomeCast');
     assert.strictEqual(rewritten.pathname, '/proxy');
     assert.strictEqual(rewritten.searchParams.get('url'), `${cdn}/show/hi/index.m3u8`);
+});
+
+test('a playlist answered with a brief 503 is fetched again', async () => {
+    busyHits = 0;
+    const res = await proxy(`${cdn}/busy/master.m3u8`, { type: 'hls' });
+    assert.strictEqual(res.status, 200);
+    assert.match(await res.text(), /RESOLUTION=1920x1080/);
+    assert.strictEqual(busyHits, 2);
+});
+
+test('a playlist upstream that keeps failing gets an error, and the server stays up', async () => {
+    const res = await proxy(`${cdn}/down/master.m3u8`, { type: 'hls' });
+    assert.strictEqual(res.status, 500);
+    // An unhandled rejection would have ended the process (and this run).
+    await new Promise(resolve => setImmediate(resolve));
+    const again = await proxy(`${cdn}/show/master.m3u8`);
+    assert.strictEqual(again.status, 200);
 });
 
 test('quality=auto keeps every variant', async () => {

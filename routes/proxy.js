@@ -101,6 +101,42 @@ async function fetchUpstream(url, headers, axiosConfig) {
     }
 }
 
+// Some origins shed load with a brief 503 or 429 and a Retry-After of a second
+// or two (sportsbite.org's playlists do, on a few percent of requests). One
+// short wait and retry keeps that from failing a cast's first load or a live
+// playlist refresh. Waits longer than BUSY_RETRY_MAX_MS aren't worth holding
+// the receiver's request for.
+const BUSY_STATUSES = new Set([429, 503]);
+const BUSY_RETRY_DEFAULT_MS = 1000;
+const BUSY_RETRY_MAX_MS = 3000;
+
+function busyRetryDelay(response) {
+    if (!response || !BUSY_STATUSES.has(response.status)) return null;
+    const header = response.headers?.['retry-after'];
+    if (header === undefined) return BUSY_RETRY_DEFAULT_MS;
+    const seconds = Number(header);
+    if (!Number.isFinite(seconds) || seconds < 0) return BUSY_RETRY_DEFAULT_MS;
+    const ms = seconds * 1000;
+    return ms <= BUSY_RETRY_MAX_MS ? ms : null;
+}
+
+async function fetchUpstreamRetryingBusy(url, headers, axiosConfig) {
+    let delay;
+    try {
+        const response = await fetchUpstream(url, headers, axiosConfig);
+        delay = busyRetryDelay(response);
+        if (delay === null) return response;
+        response.data?.destroy?.();
+    } catch (err) {
+        delay = busyRetryDelay(err.response);
+        if (delay === null) throw err;
+        err.response.data?.destroy?.();
+    }
+    console.log(`[Proxy] Upstream busy, retrying in ${delay}ms: ${url.substring(0, 100)}...`);
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return fetchUpstream(url, headers, axiosConfig);
+}
+
 const MAX_CACHE_SIZE = 100;
 
 // In-flight upstream playlist fetches, keyed the same as playlistCache.
@@ -136,7 +172,7 @@ function fetchAndRewritePlaylist(cacheKey, url, quality, headers, req, referer, 
     }
 
     const promise = (async () => {
-        const response = await fetchUpstream(url, headers, {
+        const response = await fetchUpstreamRetryingBusy(url, headers, {
             method: 'get',
             responseType: 'stream',
             httpAgent: httpAgent,
@@ -206,7 +242,11 @@ function fetchAndRewritePlaylist(cacheKey, url, quality, headers, req, referer, 
     })();
 
     inFlightPlaylistFetches.set(cacheKey, promise);
-    promise.finally(() => inFlightPlaylistFetches.delete(cacheKey));
+    // Callers await `promise` and handle its failure; the cleanup chain must
+    // not rethrow it, or one upstream 5xx is an unhandled rejection, and
+    // server.js exits on those.
+    const forget = () => inFlightPlaylistFetches.delete(cacheKey);
+    promise.then(forget, forget);
     return promise;
 }
 
