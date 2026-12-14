@@ -58,11 +58,11 @@
     "cookie-parser": "^1.4.7",
     "csrf-csrf": "^4.1.0",
     "express": "5.3.0",
-    "express-rate-limit": "^8.7.5",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.3.0",
     "multicast-dns": "^7.2.5",
-    "playwright": "^1.65.2",
-    "ws": "^8.23.1"
+    "playwright": "^1.66.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
