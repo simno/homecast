@@ -94,7 +94,9 @@ test('Dailymotion: a video resolves to a manifest that loads', async () => {
     assert.match(await fetchPlaylist(result.url, result.referer), /#EXTINF/);
 });
 
-test('Rumble: a video page leads to an embed page with a playable stream', async () => {
+test('Rumble: a video page leads to an embed page with a playable stream', {
+    skip: process.env.GITHUB_ACTIONS === 'true' && 'Rumble repeatedly returns HTTP 403 on GitHub runners (#31). Run locally with npm run test:sites.'
+}, async () => {
     const result = await resolveRumble(RUMBLE_VIDEO);
     assert.strictEqual(result.status, 'page', result.message);
     const found = await findStreams(RUMBLE_VIDEO, { browser: false });
