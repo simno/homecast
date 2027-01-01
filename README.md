@@ -134,7 +134,8 @@ For pairing, the LG permission prompt and per-device limits, see [docs/devices.m
 - Direct video files (MP4, WebM) and HLS or DASH streams
 - Web pages whose player uses one of those, including players in iframes and players that only load in a browser
 - Sites with their own handling in the code: **Twitch** (live and VODs), **Kick** (live, past broadcasts and
-  clips), **Rumble**, **X / Periscope** broadcasts, **SpaceX** launch pages and the **NASA+** live channel
+  clips), **X / Periscope** broadcasts, **SpaceX** launch pages and the **NASA+** live channel
+- **Rumble** videos, with a yt-dlp fallback when the embedded player does not expose a stream
 - **Dailymotion** videos and live streams, through [yt-dlp](https://github.com/yt-dlp/yt-dlp), as for YouTube
 - **YouTube** videos and live streams, through [yt-dlp](https://github.com/yt-dlp/yt-dlp) (in the Docker images;
   when running from source, install a recent yt-dlp and keep it updated). Sponsors, self-promotion and subscribe

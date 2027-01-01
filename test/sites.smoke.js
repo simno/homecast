@@ -98,7 +98,9 @@ test('Rumble: a video page leads to an embed page with a playable stream', async
     const result = await resolveRumble(RUMBLE_VIDEO);
     assert.strictEqual(result.status, 'page', result.message);
     const found = await findStreams(RUMBLE_VIDEO, { browser: false });
-    assert.ok(found.videos.length > 0, 'the embed page named no stream');
+    const video = found.videos.find(v => !v.unsupported);
+    assert.ok(video, 'the embed page named no playable stream');
+    if (video.type === 'hls') assert.match(await fetchPlaylist(video.url, video.referer), /^#EXTM3U/);
 });
 
 test('NASA+: the live channel resolves to a playlist that loads', async () => {

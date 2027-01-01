@@ -1,7 +1,7 @@
 const express = require('express');
 const { PassThrough } = require('stream');
 const axios = require('axios');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const {
     playlistCache,
     streamStats,
@@ -90,11 +90,13 @@ async function fetchUpstream(url, headers, axiosConfig) {
     try {
         const response = await axios({ ...axiosConfig, url, headers });
         if ((response.status === 401 || response.status === 403) && headers['Referer']) {
+            response.data?.destroy?.();
             return await retryWithoutReferer(response.status);
         }
         return response;
     } catch (err) {
         if (err.response && (err.response.status === 401 || err.response.status === 403) && headers['Referer']) {
+            err.response.data?.destroy?.();
             return await retryWithoutReferer(err.response.status);
         }
         throw err;
@@ -372,6 +374,16 @@ function noteSegmentDone({ deviceIp, stats, url, bytes, segmentSkipped }) {
     });
 }
 
+// A seek beyond EOF needs the actual file size, not a retry or an empty
+// successful segment. Both DASH and progressive files use byte ranges.
+function rangeNotSatisfiable(res, response) {
+    response.data.destroy();
+    const range = response.headers['content-range'];
+    if (range) res.set('Content-Range', range);
+    res.header('Access-Control-Expose-Headers', 'Content-Range');
+    return res.status(416).end();
+}
+
 // Stream an upstream response to the receiver, forwarding its status (206
 // for ranges) and headers, and counting the bytes toward the device's stats.
 function pipeUpstream(res, response, { deviceIp, stats, url: currentUrl, segmentSkipped = false }) {
@@ -397,7 +409,9 @@ function pipeUpstream(res, response, { deviceIp, stats, url: currentUrl, segment
 
     res.status(response.status);
     res.set(upstreamHeaders);
-    res.removeHeader('content-length');
+    // A receiver can use the byte count for seeking. Only retain it for
+    // unmodified range responses, where axios decompression is disabled.
+    if (response.status !== 206 || response.config.decompress !== false) res.removeHeader('content-length');
     res.header('Access-Control-Allow-Origin', '*');
     res.header('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges');
 
@@ -628,11 +642,12 @@ router.get(DASH_SEGMENT_PATH, dashSegmentLimiter, async (req, res) => {
 
     const headers = { 'User-Agent': USER_AGENT };
     if (target.referer) headers['Referer'] = target.referer;
-    if (req.headers.range) headers['Range'] = req.headers.range;
+    if (req.headers.range) Object.assign(headers, { Range: req.headers.range, 'Accept-Encoding': 'identity' });
 
     try {
         const response = await fetchUpstream(target.url, headers, {
             method: 'get',
+            decompress: !req.headers.range,
             responseType: 'stream',
             httpAgent: httpAgent,
             httpsAgent: httpsAgent,
@@ -640,6 +655,7 @@ router.get(DASH_SEGMENT_PATH, dashSegmentLimiter, async (req, res) => {
             validateStatus: (status) => status < 500
         });
 
+        if (response.status === 416) return rangeNotSatisfiable(res, response);
         if (response.status >= 400) {
             response.data.destroy();
             console.error(`[Proxy] Upstream returned ${response.status} for DASH segment ${target.url.substring(0, 100)}`);
@@ -945,7 +961,7 @@ router.get('/proxy', proxyLimiter, async (req, res) => {
 
         // Standard Binary Stream (Segments, MP4, etc.) - No caching.
         // Forward the receiver's Range so MP4 seeking gets a 206 of the right bytes.
-        if (req.headers.range) headers['Range'] = req.headers.range;
+        if (req.headers.range) Object.assign(headers, { Range: req.headers.range, 'Accept-Encoding': 'identity' });
         const isVideoSegment = url.includes('.ts') || url.includes('.m4s') || url.includes('.mp4');
         let response;
         let _lastError;
@@ -980,6 +996,7 @@ router.get('/proxy', proxyLimiter, async (req, res) => {
             try {
                 response = await fetchUpstream(currentUrl, headers, {
                     method: 'get',
+                    decompress: !req.headers.range,
                     responseType: 'stream',
                     httpAgent: httpAgent,
                     httpsAgent: httpsAgent,
@@ -987,7 +1004,9 @@ router.get('/proxy', proxyLimiter, async (req, res) => {
                     validateStatus: (status) => status < 500
                 });
 
+                if (response.status === 416) return rangeNotSatisfiable(res, response);
                 if (response.status >= 400) {
+                    response.data.destroy();
                     _lastError = response.status;
                     const elapsedTime = Date.now() - retryStartTime;
 
@@ -1025,6 +1044,7 @@ router.get('/proxy', proxyLimiter, async (req, res) => {
                 }
                 break;
             } catch (err) {
+                err.response?.data?.destroy?.();
                 _lastError = err;
                 const elapsedTime = Date.now() - retryStartTime;
 

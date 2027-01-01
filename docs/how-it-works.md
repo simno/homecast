@@ -25,8 +25,8 @@ latency figures come from, and how HomeCast notices a stalled stream and restart
 
 ## Stream detection
 
-Analyze tries the cheap methods first and stops as soon as it finds something castable. Its progress is shown as it
-goes, and it can be cancelled at any point.
+Analyze checks the page first, then looks deeper if the links are broken or only previews, ads or unverified
+streams turn up. You can follow its progress and cancel at any point.
 
 1. **The URL itself.** A stream link is recognised by its extension. If it has none, HomeCast sniffs the response.
 2. **The page.** It looks at `<video>` and `<source>` elements, Open Graph and schema.org metadata, and URLs hidden in
@@ -36,17 +36,19 @@ goes, and it can be cancelled at any point.
 5. **A headless browser.** It loads the page, nudges the player to start and captures its network requests. This
    step also runs when a site blocks plain HTTP requests. It isn't available in the `lite` image.
 
-Every candidate is then checked. Dead links are dropped. HLS master playlists report their qualities, and MP4 files
+HomeCast checks candidates in batches and drops dead links. HLS master playlists report their qualities, and MP4 files
 report their resolution and size. The likeliest main video is listed first, and ads, previews and single segments
-are ranked lower.
+are ranked lower. On pages with several video players, each player keeps its own subtitle tracks.
 
 Some sites have their own handling:
 
+- **Rumble.** HomeCast asks oEmbed for the player URL. If the player page yields no main stream, HomeCast
+  tries yt-dlp on the Rumble embed when installed.
 - **Twitch.** Live channels and VODs are resolved through Twitch's API.
 - **X / Periscope.** Replays are distinguished from live broadcasts, and HomeCast remembers, per host, whether the
   CDN rejects a Referer.
 - **SpaceX launch pages** (`spacex.com/launches/...`). The webcast is looked up in SpaceX's mission data. X
-  broadcasts play. YouTube webcasts can't be cast.
+  broadcasts are checked first, followed by YouTube webcasts when yt-dlp is installed.
 
 ## Protocols
 

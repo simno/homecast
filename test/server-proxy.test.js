@@ -52,6 +52,10 @@ const upstream = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/html' });
         return res.end('<html>Login required</html>');
     }
+    if (path === '/movie.mp4') {
+        res.writeHead(416, { 'Content-Range': 'bytes */1234' });
+        return res.end();
+    }
     if (path === '/show/hi/seg1.ts') {
         const range = /bytes=(\d+)-(\d+)/.exec(req.headers.range || '');
         if (range) {
@@ -59,6 +63,7 @@ const upstream = http.createServer((req, res) => {
             res.writeHead(206, {
                 'Content-Type': 'video/mp2t',
                 'Content-Range': `bytes ${start}-${end}/${SEGMENT.length}`,
+                'Content-Length': end - start + 1,
                 'Access-Control-Allow-Origin': 'https://site.example',
                 'Set-Cookie': 'cdn_session=secret'
             });
@@ -169,6 +174,8 @@ test('a segment is passed through byte for byte, without upstream cookies or COR
 test('a Range request is forwarded and answered with 206 and an exposed Content-Range', async () => {
     const res = await proxy(`${cdn}/show/hi/seg1.ts`, {}, { headers: { Range: 'bytes=100-199' } });
     assert.strictEqual(res.status, 206);
+    assert.strictEqual(lastCdnRequest.headers['accept-encoding'], 'identity');
+    assert.strictEqual(res.headers.get('content-length'), '100');
     assert.strictEqual(res.headers.get('content-range'), `bytes 100-199/${SEGMENT.length}`);
     assert.match(res.headers.get('access-control-expose-headers'), /Content-Range/);
     assert.strictEqual(res.headers.get('access-control-allow-origin'), '*');
@@ -206,4 +213,11 @@ test('an image URL that returns something else is refused', async () => {
     assert.strictEqual(res.status, 415);
     const playlist = await proxy(`${cdn}/show/master.m3u8`, { type: 'image' });
     assert.strictEqual(playlist.status, 415);
+});
+
+test('a seek past EOF returns 416 and the real file size instead of skipping a segment', async () => {
+    const res = await proxy(`${cdn}/movie.mp4`, {}, { headers: { Range: 'bytes=1234-' } });
+    assert.strictEqual(res.status, 416);
+    assert.strictEqual(res.headers.get('content-range'), 'bytes */1234');
+    assert.match(res.headers.get('access-control-expose-headers'), /Content-Range/);
 });

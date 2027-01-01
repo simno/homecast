@@ -186,3 +186,11 @@ test('cancelling stops yt-dlp', async (t) => {
     assert.deepStrictEqual(await pending, { status: 'error', message: 'Cancelled' });
     assert.ok(Date.now() - started < 3000, 'yt-dlp was left running');
 });
+
+test('Rumble fallback accepts only canonical embed URLs and returns playable formats', async t => {
+    const { rumbleStreams } = require('../lib/rumble');
+    fakeYtDlp(t, { stdout: JSON.stringify(info) });
+    assert.deepStrictEqual(await rumbleStreams('https://rumble.com/embed/v123/'), pickStreams(info));
+    assert.deepStrictEqual(await rumbleStreams('https://rumble.com.example/embed/v123/'), []);
+    assert.deepStrictEqual(await rumbleStreams('https://rumble.com/embed/v123/?next=other'), []);
+});

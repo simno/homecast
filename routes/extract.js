@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { findStreams, FinderError } = require('../lib/stream-finder');
 const { validateProxyUrl } = require('../lib/security');
 const { CATEGORY_NAMES, categories, youTubeVideoId } = require('../lib/sponsorblock');

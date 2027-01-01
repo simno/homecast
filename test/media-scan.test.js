@@ -337,3 +337,22 @@ test('without a share card the poster frame is the thumbnail', () => {
 test('a page without either has no thumbnail', () => {
     assert.strictEqual(scan.scanDocument('<video src="a.mp4"></video>', PAGE).thumbnail, null);
 });
+
+test('player configuration can mix hex escapes, encoded signed URLs and DASH query hints', () => {
+    const signed = 'https://cdn.example/movie.mp4?token=abc%2Fdef!';
+    const config = String.raw`["https\x3a\x2f\x2fcdn.example/a.m3u8?t=1\x26x=2","${encodeURIComponent(signed)}","https://cdn.example/api?format=dash"]`;
+    assert.deepStrictEqual(urls(scan.scanText(config, PAGE)), [
+        'https://cdn.example/a.m3u8?t=1&x=2', 'https://cdn.example/api?format=dash', signed
+    ]);
+    assert.deepStrictEqual(urls(scan.scanDocument(`<video src="${signed}"></video>`, PAGE).candidates), [signed]);
+});
+
+test('each player shares its captions across its own sources only', () => {
+    const { candidates } = scan.scanDocument(`
+        <video><source src="one.mp4" data-src="one.m3u8"><track src="one.vtt"></video>
+        <video src="two.mp4"><track src="two.vtt"></video>
+        <video src="three.mp4"></video>`, PAGE);
+    assert.deepStrictEqual(candidates.map(c => c.subtitles?.map(t => new URL(t.url).pathname)), [
+        ['/shows/one.vtt'], ['/shows/one.vtt'], ['/shows/two.vtt'], undefined
+    ]);
+});

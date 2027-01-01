@@ -184,6 +184,10 @@ const upstream = http.createServer((req, res) => {
         const m = (req.headers.range || '').match(/bytes=(\d+)-(\d+)/);
         if (m) {
             const [start, end] = [Number(m[1]), Number(m[2])];
+            if (start >= SEGMENT.length) {
+                res.writeHead(416, { 'Content-Range': `bytes */${SEGMENT.length}` });
+                return res.end();
+            }
             res.writeHead(206, {
                 'Content-Type': 'video/iso.segment',
                 'Content-Range': `bytes ${start}-${end}/${SEGMENT.length}`,
@@ -231,6 +235,10 @@ test('the proxy serves a rewritten MPD whose segments stream back through it, wi
         assert.strictEqual(seg.headers['content-range'], 'bytes 5-9/20');
         assert.strictEqual(seg.headers['access-control-allow-origin'], '*', 'upstream CORS pin replaced');
         assert.deepStrictEqual(seen[0], { url: '/show/v1080/seg-00001.m4s', referer: 'https://site.example/', range: 'bytes=5-9' });
+
+        const pastEnd = await get(port, segmentUrl.pathname, { Range: 'bytes=20-30' });
+        assert.strictEqual(pastEnd.status, 416);
+        assert.strictEqual(pastEnd.headers['content-range'], 'bytes */20');
 
         const preflight = await new Promise((resolve) => {
             http.request({ host: '127.0.0.1', port, path: segmentUrl.pathname, method: 'OPTIONS' }, resolve).end();

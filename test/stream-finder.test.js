@@ -118,6 +118,14 @@ const server = http.createServer((req, res) => {
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
         return res.end(MASTER);
     }
+    if (path === '/shared.m3u8') {
+        if (req.headers.referer !== `${base}/second-player`) res.writeHead(403);
+        return res.end(MASTER);
+    }
+    if (path === '/fake.m3u8') {
+        res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+        return res.end('{"error":"expired"}');
+    }
     if (path === '/refused.m3u8') {
         res.statusCode = 403;
         return res.end('forbidden');
@@ -481,4 +489,33 @@ beforeEach(() => extractRouter.clearExtractCache());
 after(() => {
     server.closeAllConnections();
     server.close();
+});
+
+test('dead markup and a lazy iframe with a broken first level still lead to both working sources', async () => {
+    pages['/multi'] = '<video src="/media/dead.mp4"></video><iframe src="about:blank" data-src="/bad-frame"></iframe>';
+    pages['/bad-frame'] = '<video src="/media/html.mp4"></video><iframe src="/embed/inner.html"></iframe><iframe src="/media/clip.mp4"></iframe>';
+    const { videos } = await findStreams(`${base}/multi`, noBrowser);
+    assert.deepStrictEqual(videos.map(v => v.type).sort(), ['hls', 'mp4']);
+    assert.strictEqual(videos.find(v => v.type === 'hls').referer, `${base}/embed/inner.html`);
+});
+
+test('a playable preroll does not hide a stream in an external player script', async () => {
+    pages['/preview'] = '<video src="/ads/preroll.mp4"></video><script src="/js/player-config.js"></script>';
+    const { videos } = await findStreams(`${base}/preview`, noBrowser);
+    assert.deepStrictEqual(videos.map(v => v.type), ['hls', 'mp4']);
+});
+
+test('two players sharing a URL keep the working frame referer and yield one stream', async () => {
+    pages['/shared'] = '<iframe src="/first-player"></iframe><iframe src="/second-player"></iframe>';
+    pages['/first-player'] = pages['/second-player'] = '<video src="/shared.m3u8"></video>';
+    const { videos } = await findStreams(`${base}/shared`, noBrowser);
+    assert.strictEqual(videos.length, 1);
+    assert.strictEqual(videos[0].referer, `${base}/second-player`);
+});
+
+test('an error labelled as HLS and a real preroll still let the browser find the main stream', async () => {
+    pages['/dynamic'] = '<video src="/fake.m3u8"></video><video src="/ads/preroll.mp4"></video><script>start()</script>';
+    const browser = async () => [{ url: `${base}/master.m3u8`, type: 'hls' }];
+    const { videos } = await findStreams(`${base}/dynamic`, { browser });
+    assert.deepStrictEqual(videos.map(v => v.url), [`${base}/master.m3u8`, `${base}/ads/preroll.mp4`]);
 });
