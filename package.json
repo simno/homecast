@@ -52,28 +52,32 @@
     "node": ">=26.0.0"
   },
   "dependencies": {
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "castv2-client": "^1.2.0",
     "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
     "csrf-csrf": "^4.1.0",
     "express": "5.3.0",
-    "express-rate-limit": "^8.7.5",
-    "helmet": "^8.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "multicast-dns": "^7.2.5",
-    "playwright": "^1.65.2",
-    "ws": "^8.23.1"
+    "playwright": "^1.66.1",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "dashjs": "^5.3.0",
-    "eslint": "^10.16.0",
-    "typescript": "^7.0.2"
+    "eslint": "^10.17.0",
+    "typescript": "^7.1.2"
   },
   "overrides": {
-    "semver": "^7.7.3",
-    "protobufjs": "^7.6.5"
+    "semver": "^7.8.6",
+    "protobufjs": "^8.8.1",
+    "cheerio": {
+      "css-what": "^8.1.0",
+      "parse5": "^8.1.1"
+    }
   }
 }
