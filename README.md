@@ -21,6 +21,12 @@ HomeCast runs on a machine on your home network. You give it the URL of a web pa
 and sends it to a TV, proxying and fixing up the stream where the TV couldn't play it directly. Casting doesn't depend
 on your laptop or phone: once the video has started, you can close the tab.
 
+> [!TIP]
+> **Watching in 4K on an LG TV?** If your TV appears twice in HomeCast, choose **LG webOS** for 4K H.264
+> streams. The TV plays the original stream in its browser without a GPU on the server. With **Chromecast**,
+> HomeCast picks up to 1080p for H.264 unless the server can [convert it to HEVC](docs/4k-conversion.md).
+> You can start playback from your laptop without mirroring its screen.
+
 ![The dashboard while a live stream plays](docs/images/screenshot-streaming.png)
 
 <details>
